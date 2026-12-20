@@ -401,6 +401,10 @@ UIFLOW_BOARD_HEADER_FILE="$UIFLOW_BOARD_FOLDER/mpconfigboard.h"
 BOARD_CMAKE_SETTINGS=""
 BOARD_HEADER_SETTINGS=""
 BOARD_SDKCONFIG_SETTINGS=""
+# Keep the builder's folder names (e.g. /home/<user>/...) out of the firmware: some UIFlow C
+# modules embed __FILE__, and ESP-IDF's path hiding does not cover them.
+BOARD_CMAKE_SETTINGS+='get_filename_component(CYBERDECK_UIFLOW_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)'$'\n'
+BOARD_CMAKE_SETTINGS+='add_compile_options("-ffile-prefix-map=${CYBERDECK_UIFLOW_ROOT}=uiflow-micropython" "-ffile-prefix-map=$ENV{IDF_PATH}=esp-idf")'$'\n'
 if [[ "$REMOVE_HDMI_DISPLAY_SUPPORT" == "1" ]]; then
   BOARD_CMAKE_SETTINGS+="set(CYBERDECK_NO_HDMI 1)"$'\n'
 fi

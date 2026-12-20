@@ -1,8 +1,8 @@
-# main.py - starts the app chosen in the menu, otherwise the OS (main_cesaros)
+# main.py - starts the app chosen in the menu, otherwise the OS (main_cyberdeck)
 # The app is started before the OS is loaded, so the OS uses no RAM while the app runs.
 import os
 
-MARKER = '/flash/next_app.txt'      # written by setAppToLaunchNextBoot() in main_cesaros
+MARKER = '/flash/next_app.txt'      # written by setAppToLaunchNextBoot() in main_cyberdeck
 
 try:
     with open(MARKER) as f:

@@ -747,7 +747,7 @@ def loop():
 
 
 
-# runs as /flash/main.py (__main__) or when main.py does "import main_cesaros"
+# runs as /flash/main.py (__main__) or when main.py does "import main_cyberdeck"
 # (apps are started by main.py, before this file is loaded)
 if __name__ in ('__main__', 'main_cyberdeck'):
   try:

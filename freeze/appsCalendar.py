@@ -1,4 +1,4 @@
-# appsCalendar.py - Calendar app for Cesar OS (M5Stack Cardputer ADV, UIFlow2 MicroPython)
+# appsCalendar.py - Calendar app for CyberDeck (M5Stack Cardputer ADV, UIFlow2 MicroPython)
 #
 # Launched from the launcher with setAppToLaunchNextBoot("appsCalendar"); the launcher imports
 # this file and calls main(). When main() returns, the launcher resets the device.
@@ -760,7 +760,7 @@ def openHttpConnection(url):
             stream = wrapSocketWithTls(rawSocket, hostName)
         # HTTP/1.0 and no Accept-Encoding: the server will not use chunked or gzip bodies
         request = ('GET ' + path + ' HTTP/1.0\r\nHost: ' + hostName +
-                   '\r\nUser-Agent: CesarOS\r\nConnection: close\r\n\r\n')
+                   '\r\nUser-Agent: CardputerCyberDeck/1.0\r\nConnection: close\r\n\r\n')
         stream.write(request.encode())
         receivedBytes = b''
         while b'\r\n\r\n' not in receivedBytes:
