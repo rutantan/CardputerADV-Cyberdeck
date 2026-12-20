@@ -12,7 +12,7 @@ make the rest of CyberDeck commercially usable.
 | Bootloader start code (everything but the one-time guest app boot) | `bootloader/main/bootloader_start.c` | Espressif Systems, ESP-IDF example `bootloader_override` | Apache 2.0 |
 | DejaVu Sans Condensed (`DejaVuSansCd*.vlw`) | `filesInFlash/res/font/` | Bitstream, Tavmjong Bah, the DejaVu team | Bitstream Vera and Arev font licenses (text below) |
 | NK57 Monospace (`NK57Mono10.vlw`) | `filesInFlash/res/font/` | Typodermic Fonts | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain) |
-| Alien Lines (`AlienLines16.vlw`) | `filesInFlash/res/font/` | unknown | unknown: no license information in the font file |
+| Alien Lines 1.9 (`AlienLines16.vlw`) | `filesInFlash/res/font/` | Mauricio Malacay, [dafont.com/alien-lines.font](https://www.dafont.com/alien-lines.font) | "100% Free" on dafont.com (the font file itself has no license text) |
 | Samsung TV remote (`Samsung_TV.ir`, demo data) | `screenshots/demo_sd/cyberdeck/ir/` | [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Map tiles of Greenwich (demo data) | `screenshots/demo_sd/cyberdeck/map/` | © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | Data: ODbL 1.0. Map images: CC BY-SA 2.0 |
 

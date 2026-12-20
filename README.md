@@ -319,6 +319,7 @@ Turns the screen white at full brightness.
 | Storage | Space used / total on `/flash` |
 | OTA Update | Starts an access point with an upload page. Open the address shown on screen from a phone or PC, then upload a `.py`, `.mpy` or `.json` file to `/flash`. A file uploaded there replaces the frozen version of that module, so you can fix an app without rebuilding the firmware. |
 | Restore previous | Undo the last OTA upload |
+| Version | The Cyberdeck version (1.0) |
 
 ## Typing accents
 In text entry fields that allow accents (Contacts, Text Editor), `'` `^` `~` `"` wait for the next letter:

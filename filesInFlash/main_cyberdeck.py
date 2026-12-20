@@ -66,6 +66,7 @@ options2 = None
 firstTimeRun = True
 
 #clock: the RTC runs in UTC, the screens show local time (UTC + timezone hours)
+VERSION = '1.0'                       # Cyberdeck version, shown in Settings > Version
 MINIMUM_VALID_YEAR = 2024             # before this the clock was never set (it starts at 1970)
 timezone = 0                          # hours from UTC, -12 .. 12 (settings 'timezone')
 timezoneName = ''                     # settings 'timezone' when it is a name (e.g. 'Europe/Lisbon' from appsCalendar)
@@ -361,8 +362,8 @@ def drawMainMenu():
     else:
       dateText = 'not set'
       timeText = 'not set'
-    options = ['WLAN', 'WLAN Setup', 'Brightness', 'Auto off', 'Display size', 'Theme', 'Date', 'Time', 'Timezone', 'Storage','OTA Update', 'Restore previous']
-    options2 = ['ON' if isWlanOn else 'OFF', wlanSSID or '', str(displayBrightness) + '%', autoOffText(), str(displayWidth)+'x'+str(displayHeight), settings.getTheme(theme), dateText, timeText, timezoneText(), str(flashused)+'/'+str(flashsize) ,'', '']
+    options = ['WLAN', 'WLAN Setup', 'Brightness', 'Auto off', 'Display size', 'Theme', 'Date', 'Time', 'Timezone', 'Storage','OTA Update', 'Restore previous', 'Version']
+    options2 = ['ON' if isWlanOn else 'OFF', wlanSSID or '', str(displayBrightness) + '%', autoOffText(), str(displayWidth)+'x'+str(displayHeight), settings.getTheme(theme), dateText, timeText, timezoneText(), str(flashused)+'/'+str(flashsize) ,'', '', VERSION]
     drawMenu(options, options2)
   elif  whichMenuIam == 'initialSetup':
     if previousMenuIndex is None:
@@ -603,7 +604,7 @@ def kb_pressed_event(key):
       whichMenuIam = 'mainMenu'
       drawMainMenu()
     elif keyPressedInt==44 or keyPressedInt==47:
-      # 0 WLAN, 1 WLAN Setup, 2 Brightness, 3 Auto off, 4 Display size, 5 Theme, 6 Date, 7 Time, 8 Timezone, 9 Storage, 10 OTA Update, 11 Restore previous
+      # 0 WLAN, 1 WLAN Setup, 2 Brightness, 3 Auto off, 4 Display size, 5 Theme, 6 Date, 7 Time, 8 Timezone, 9 Storage, 10 OTA Update, 11 Restore previous, 12 Version (shown only)
       step = -1 if keyPressedInt==44 else 1
       if menuIndex==0:
         wlanSwitch()
