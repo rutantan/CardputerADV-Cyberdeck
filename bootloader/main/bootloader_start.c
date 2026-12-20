@@ -9,6 +9,11 @@
  * CyberDeck (factory). Works with any .bin, the guest needs no changes.
  *
  * build_firmware.sh copies this folder to UIFlow's m5stack/bootloader_components/main.
+ *
+ * Based on ESP-IDF's examples/custom_bootloader/bootloader_override (bootloader_start.c):
+ *   SPDX-FileCopyrightText: 2015-2021 Espressif Systems (Shanghai) CO LTD
+ *   SPDX-License-Identifier: Apache-2.0
+ * The CyberDeck changes (the one-time guest app boot) are under this repository's LICENSE.
  */
 #include <stdbool.h>
 #include <sys/reent.h>

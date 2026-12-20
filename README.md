@@ -4,7 +4,7 @@ A small menu-driven OS for the **M5Stack Cardputer ADV** (ESP32-S3, 8 MB flash, 
 MicroPython on top of the UIFlow 2 firmware. Every app runs on its own: the menu stores the app's name and resets,
 then the app starts with all the RAM. Pressing Esc (or quitting) in the app resets back to the menu.
 
-The screenshots below show made-up demo data. They are drawn on a PC (see [Screenshots](#screenshots)).
+The screenshots here (see [Screenshots](#screenshots)).
 
 ---
 
@@ -14,7 +14,7 @@ The screenshots below show made-up demo data. They are drawn on a PC (see [Scree
 |---|---|---|
 | Firmware (app partition) | Every app and library in `freeze/`, frozen (read-only, fast, less RAM) | `./build_firmware.sh` |
 | `/flash` (internal, 1 MB) | `boot.py`, `main.py`, the launcher `main_cyberdeck.py`, `settings.py`, the fonts in `res/font/`, and the files the apps create | packed from `filesInFlash/` by `./build_firmware.sh` |
-| `/sd` (micro SD card) | Your data: maps, encyclopedia, notes, contacts, IR remotes, calendar | copy it with a card reader, or use the File Manager |
+| `/sd` (micro SD card) | Your data: maps, encyclopedia, notes, contacts, IR remotes, calendar | copy manually |
 
 An SD card is optional for most apps. It is **required** for the GPS map and the Encyclopedia.
 
@@ -32,7 +32,7 @@ Every app keeps its files in `/sd/cyberdeck/`:
 ├── sshclient.txt                SSH input history                                SSH Client
 └── sshknownhosts.txt            SSH host keys you trusted                        SSH Client
 ```
-Apps create their own folders when they need them. A FAT32 card works.
+Apps create their own folders when they need them. A FAT32 card with 32GB works. You can also use a bigger one and create a 32GB partition.
 
 ### Files in /flash
 | File | What |
@@ -74,8 +74,8 @@ Shows your agenda (today, next days...) from an `.ics` calendar link, such as Go
 <img src="screenshots/img/calendar.png" width="320" alt="calendar">
 
 - **Needs:**
-  - Wi-Fi in STA mode to download.
-  - The link set as `calendarUrl` in `/flash/settings.json`. Edit it with the File Manager → Open, or upload a `settings.json` through *OTA Update*.
+  - Wi-Fi to download.
+  - The link set as `calendarUrl` in `/flash/settings.json`. Edit it with the File Manager → Open, or upload a `settings.json` through *OTA Update* or Thonny.
   - The date and time must be set (by Wi-Fi or in *Settings*).
 - **Offline:** the last download is kept in `/sd/cyberdeck/calendar.ics`, or in `/flash/calendar.ics` without an SD card. It is shown when there is no Wi-Fi.
 - **Details:** handles recurring events and named time zones (e.g. `Europe/London`). Event titles keep their accents.
@@ -456,3 +456,13 @@ python3 screenshots/make_screenshots.py calendar   # only the ones whose name co
 | `map_styles/` | QGIS styles (`.qml`) for making GPS map tiles from OpenStreetMap data |
 | `uiflow-patches/`, `bootloader/` | Changes to UIFlow and the CyberDeck bootloader, used by `build_firmware.sh` |
 | `uiflow-micropython/` | UIFlow MicroPython, downloaded by `build_firmware.sh` on the first run (not in git) |
+
+## License
+Cyberdeck is free for **non-commercial** use under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+Personal use, study, hobby projects, and changing and sharing the code are all fine, as long as the license
+and its copyright notice come along.
+
+**Commercial use needs my permission.** That includes selling Cyberdeck or a changed version, and shipping it
+on a device that is sold. To ask, open an issue on [this repository](https://github.com/rutantan/CardputerADV-Cyberdeck/issues).
+
+Some parts were written by others and keep their own licenses: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
