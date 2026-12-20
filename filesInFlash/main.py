@@ -1,0 +1,23 @@
+# main.py - starts the app chosen in the menu, otherwise the OS (main_cesaros)
+# The app is started before the OS is loaded, so the OS uses no RAM while the app runs.
+import os
+
+MARKER = '/flash/next_app.txt'      # written by setAppToLaunchNextBoot() in main_cesaros
+
+try:
+    with open(MARKER) as f:
+        appName = f.read().strip()
+    os.remove(MARKER)               # removed before the app starts: the next reboot always goes back to the OS
+except OSError:
+    appName = None
+
+if appName:
+    import sys, time, machine
+    try:
+        __import__(appName).main()
+    except Exception as e:
+        sys.print_exception(e)
+        time.sleep(3)
+    machine.reset()                 # back to the OS
+else:
+    import main_cyberdeck

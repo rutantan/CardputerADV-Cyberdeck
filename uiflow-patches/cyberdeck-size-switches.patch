@@ -1,0 +1,145 @@
+diff --git a/m5stack/cmodules/cmodules.cmake b/m5stack/cmodules/cmodules.cmake
+index 9c47ad17..61268940 100644
+--- a/m5stack/cmodules/cmodules.cmake
++++ b/m5stack/cmodules/cmodules.cmake
+@@ -30,15 +30,16 @@ if (BOARD_TYPE STREQUAL "unit_poep4")
+     include(${CMAKE_CURRENT_LIST_DIR}/lt6911/micropython.cmake)
+ endif()
+ 
++# CyberDeck: set(CYBERDECK_NO_EXTRA_C_MODULES 1) in the board cmake leaves out m5can, rf433, rmt_ir, esp_zigbee_host
+ # add m5can module
+-if(NOT IDF_TARGET STREQUAL "esp32c5" AND NOT IDF_TARGET STREQUAL "esp32c61")
++if(NOT CYBERDECK_NO_EXTRA_C_MODULES AND NOT IDF_TARGET STREQUAL "esp32c5" AND NOT IDF_TARGET STREQUAL "esp32c61")
+     include(${CMAKE_CURRENT_LIST_DIR}/m5can/m5can.cmake)
+ endif()
+ 
+ # add m5unified module
+ include(${CMAKE_CURRENT_LIST_DIR}/m5unified/m5unified.cmake)
+ 
+-if(NOT IDF_TARGET STREQUAL "esp32c61")
++if(NOT CYBERDECK_NO_EXTRA_C_MODULES AND NOT IDF_TARGET STREQUAL "esp32c61")
+     # add rf433 module
+     include(${CMAKE_CURRENT_LIST_DIR}/rf433/micropython.cmake)
+ 
+@@ -54,7 +55,9 @@ if(BOARD_TYPE STREQUAL "stamps3mini" OR
+ endif()
+ 
+ # add esp_zigbee_host module
++if(NOT CYBERDECK_NO_EXTRA_C_MODULES)
+ include(${CMAKE_CURRENT_LIST_DIR}/esp_zigbee_host/micropython.cmake)
++endif()
+ 
+ if(IDF_TARGET STREQUAL "esp32p4")
+     # add esp_hosted_utils module
+diff --git a/m5stack/components/M5Unified/CMakeLists.txt b/m5stack/components/M5Unified/CMakeLists.txt
+index c53f1e68..8bb11fad 100644
+--- a/m5stack/components/M5Unified/CMakeLists.txt
++++ b/m5stack/components/M5Unified/CMakeLists.txt
+@@ -52,6 +52,9 @@ target_compile_options(${COMPONENT_LIB} PRIVATE "-Wno-format")
+ target_compile_options(${COMPONENT_LIB} PRIVATE "-Wno-array-bounds")
+ target_compile_definitions(${COMPONENT_LIB} PRIVATE BOARD_ID=${BOARD_ID})
+ target_compile_definitions(${COMPONENT_LIB} PRIVATE M5GFX_BOARD=${BOARD_ID})
++if (CYBERDECK_NO_HDMI)
++    target_compile_definitions(${COMPONENT_LIB} PRIVATE CYBERDECK_NO_HDMI=1)
++endif()
+ if (MONOCHROME_FONT)
+     target_compile_definitions(${COMPONENT_LIB} PRIVATE MONOCHROME_FONT=1)
+ endif()
+diff --git a/m5stack/components/M5Unified/mpy_m5unified.cpp b/m5stack/components/M5Unified/mpy_m5unified.cpp
+index b232c368..13244882 100644
+--- a/m5stack/components/M5Unified/mpy_m5unified.cpp
++++ b/m5stack/components/M5Unified/mpy_m5unified.cpp
+@@ -20,8 +20,10 @@
+ #include <M5Unified.hpp>
+ #include <LGFX_Fonts.hpp>
+ #include "mpy_lgfx_lvgl_font.hpp"
++#ifndef CYBERDECK_NO_HDMI  // CyberDeck: -DCYBERDECK_NO_HDMI drops Atom/Module Display (HDMI FPGA bitstream, ~250 KB)
+ #include <M5AtomDisplay.h>
+ #include <M5ModuleDisplay.h>
++#endif
+ #if CONFIG_IDF_TARGET_ESP32
+ #include <M5ModuleRCA.h>
+ #include <M5UnitRCA.h>
+@@ -145,6 +147,7 @@ static void m5_config_helper(mp_obj_t config_obj, m5::M5Unified::config_t &cfg)
+     }
+ }
+ 
++#ifndef CYBERDECK_NO_HDMI
+ static void m5_config_helper_module_display(mp_obj_t config_obj, M5ModuleDisplay::config_t &cfg) {
+     if (!MP_OBJ_IS_TYPE(config_obj, &mp_type_dict)) {
+         mp_raise_TypeError(MP_ERROR_TEXT("module_display must be a dict"));
+@@ -236,6 +239,8 @@ static void m5_config_helper_atom_display(mp_obj_t config_obj, M5AtomDisplay::co
+     }
+ }
+ 
++#endif // CYBERDECK_NO_HDMI
++
+ #if CONFIG_IDF_TARGET_ESP32
+ static void m5_config_helper_module_rca(mp_obj_t config_obj, M5ModuleRCA::config_t &cfg) {
+     if (!MP_OBJ_IS_TYPE(config_obj, &mp_type_dict)) {
+@@ -385,7 +390,9 @@ mp_obj_t m5_add_display(mp_obj_t i2c_bus_in, mp_obj_t addr_in, mp_obj_t dict) {
+ 
+             const char *key_str = mp_obj_str_get_str(key);
+ 
+-            if (strcmp(key_str, "module_display") == 0) {
++            if (false) {
++#ifndef CYBERDECK_NO_HDMI
++            } else if (strcmp(key_str, "module_display") == 0) {
+                 M5ModuleDisplay::config_t cfg;
+                 m5_config_helper_module_display(value, cfg);
+                 if (board == m5::board_t::board_M5Stack || board == m5::board_t::board_M5StackCore2 || board == m5::board_t::board_M5Tough
+@@ -408,6 +415,7 @@ mp_obj_t m5_add_display(mp_obj_t i2c_bus_in, mp_obj_t addr_in, mp_obj_t dict) {
+                 } else {
+                     mp_raise_msg_varg(&mp_type_OSError, MP_ERROR_TEXT("AtomDisplay init failed"));
+                 }
++#endif // CYBERDECK_NO_HDMI
+             } else if (strcmp(key_str, "unit_lcd") == 0) {
+                 M5UnitLCD::config_t cfg;
+                 cfg.i2c_addr = addr;
+diff --git a/m5stack/main.c b/m5stack/main.c
+index fe1824cd..77f0ac04 100644
+--- a/m5stack/main.c
++++ b/m5stack/main.c
+@@ -75,7 +75,8 @@
+ #include "webrepl.h"
+ #endif
+ #if !CONFIG_IDF_TARGET_ESP32C61
+-void rmt_ir_deinit(void);
++// CyberDeck: weak, so the build still links when the rmt_ir C module is left out
++void rmt_ir_deinit(void) __attribute__((weak));
+ #endif
+ // End of modification section, by M5Stack
+ 
+@@ -243,7 +244,9 @@ soft_reset_exit:
+     #endif
+ 
+     #if !CONFIG_IDF_TARGET_ESP32C61
+-    rmt_ir_deinit();
++    if (rmt_ir_deinit) {
++        rmt_ir_deinit();
++    }
+     #endif
+ 
+     gc_sweep_all();
+diff --git a/m5stack/network_lan.c b/m5stack/network_lan.c
+index 573a7053..e53963f3 100644
+--- a/m5stack/network_lan.c
++++ b/m5stack/network_lan.c
+@@ -32,6 +32,9 @@
+ 
+ #include "esp_idf_version.h"
+ 
++// CyberDeck: defined outside the LAN guard, webrepl.c reads it even when Ethernet is compiled out
++bool lan_connected = false;
++
+ #if MICROPY_PY_NETWORK_LAN
+ 
+ #include "esp_eth.h"
+@@ -46,7 +49,6 @@
+ #include "modnetwork.h"
+ #include "extmod/modnetwork.h"
+ 
+-bool lan_connected = false;
+ 
+ #define ETH_MAC_CUSTOM_CONFIG()                           \
+     {                                                     \

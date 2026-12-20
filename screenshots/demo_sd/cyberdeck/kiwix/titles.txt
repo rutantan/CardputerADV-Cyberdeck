@@ -1,0 +1,5 @@
+morse code	6	Morse code
+ohm s law	0	Ohm's law
+resistor	3	Resistor
+voltage divider	5	Voltage divider
+water purification	8	Water purification

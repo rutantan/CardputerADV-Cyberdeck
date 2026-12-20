@@ -1,0 +1,4 @@
+PMR446 ch1   446.00625 MHz
+2m calling   145.500 MHz
+70cm calling 433.500 MHz
+Marine ch16  156.800 MHz

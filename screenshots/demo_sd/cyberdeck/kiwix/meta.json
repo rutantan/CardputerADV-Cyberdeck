@@ -1,0 +1,15 @@
+{
+ "format": 1,
+ "ndocs": 9,
+ "avgdl": 18.89,
+ "nbuckets": 4096,
+ "k1": 1.2,
+ "b": 0.75,
+ "postings_cap": 3000,
+ "nshards": 1,
+ "ntitles": 5,
+ "sources": [
+  "demo"
+ ],
+ "built": "demo"
+}

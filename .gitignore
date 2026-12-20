@@ -1,0 +1,19 @@
+# personal build settings (paths on your PC)
+build_firmware.local.sh
+# downloaded by build_firmware.sh on the first run
+uiflow-micropython/
+# editor settings (they have paths on your PC)
+.vscode/
+# Python caches, in every folder
+__pycache__/
+*.pyc
+# firmware made by build_firmware.sh
+cyberdeck.bin
+# font source files
+fonts/
+# local files that are not part of the project
+build_firmware_local.sh
+IRremote.py
+toolsIRremote.py
+esptool_tutorial.txt
+notas acelerometro

@@ -1,0 +1,5 @@
+Cyberdeck ideas
+* LoRa chat between two Cardputers
+* Weather station screen
+* Morse code trainer
+* Offline maps of the hiking area
