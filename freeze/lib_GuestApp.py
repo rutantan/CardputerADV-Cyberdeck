@@ -133,8 +133,40 @@ def install(path, info, progress=None):
 
 
 def boot():
-    # starts the installed app once: the next reset comes back to CyberDeck
+    # starts the installed app. The bootloader keeps booting it on software resets (the app
+    # restarting itself); power off/on, the reset button or USB bring back CyberDeck
     import machine
     part = _partition()
     part.set_boot()                                # raises OSError if the app is not valid
     machine.reset()
+
+
+def clear_boot():
+    # run first on every CyberDeck boot: forget the guest app choice in otadata, so that
+    # CyberDeck's own resets (it resets to start each app) come back to CyberDeck. Writes the
+    # flash only when there is a choice to forget
+    import esp32
+    found = esp32.Partition.find(esp32.Partition.TYPE_DATA, label='otadata')
+    if not found:
+        return
+    head = bytearray(32)
+    for block in (0, 1):                           # otadata keeps a copy in each 4 KB sector
+        found[0].readblocks(block, head)
+        if any(b != 0xFF for b in head):
+            esp32.Partition(esp32.Partition.RUNNING).set_boot()   # factory: erases otadata
+            return
+
+
+def remove():
+    # deletes the installed app: its first block is erased, so the slot no longer holds a valid
+    # image, and the spiffs partition (the app's saved files) is erased so the next app starts clean
+    import esp32
+    part = _partition()
+    if part is None:
+        return
+    clear_boot()
+    part.ioctl(6, 0)                               # 6 = erase block: the image header is gone
+    found = esp32.Partition.find(esp32.Partition.TYPE_DATA, label='spiffs')
+    if found:
+        for block in range(found[0].ioctl(4, 0)):  # 4 = block count
+            found[0].ioctl(6, block)

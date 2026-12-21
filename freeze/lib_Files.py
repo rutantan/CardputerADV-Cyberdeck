@@ -3,8 +3,8 @@
 
 import os
 import gc
+import machine
 from machine import Pin
-from hardware import sdcard
 
 SD_MOUNT = '/sd'
 FLASH_MOUNT = '/flash'
@@ -63,7 +63,10 @@ def mountSd():
         pass
     Pin(5, Pin.OUT, value=1)            # LoRa cap CS high before touching the SPI bus
     try:
-        sdcard.SDCard(slot=3, width=1, sck=40, miso=39, mosi=14, cs=12, freq=20000000)   # mounts /sd itself
+        # machine.SDCard directly: UIFlow's hardware.sdcard.SDCard() first unmounts /sd and
+        # prints the error when nothing was mounted ("[Errno 22] EINVAL" on every boot)
+        sd = machine.SDCard(slot=3, width=1, sck=40, miso=39, mosi=14, cs=12, freq=20000000)
+        os.mount(sd, SD_MOUNT)
         os.listdir(SD_MOUNT)            # check that it really worked
         return True
     except Exception as e:
