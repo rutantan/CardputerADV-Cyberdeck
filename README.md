@@ -6,6 +6,17 @@ then the app starts with all the RAM. Pressing Esc (or quitting) in the app rese
 
 The screenshots here (see [Screenshots](#screenshots)).
 
+## Install
+Each [release](https://github.com/rutantan/CardputerADV-Cyberdeck/releases) has two firmwares:
+
+| File | For | How |
+|---|---|---|
+| `cyberdeck.bin` | Cyberdeck with a guest slot for another firmware (Meshtastic, games...) | Flash over USB at 0x0: `esptool.py --chip esp32s3 --port /dev/ttyACM0 write_flash 0x0 cyberdeck.bin` |
+| `cyberdeck-m5launcher.bin` | Cyberdeck as one app among others in M5Launcher. No guest slot, no *Install firmware* | Copy it to the SD card and install it with M5Launcher |
+
+M5Launcher does not apply a firmware's partition table, so `cyberdeck.bin` has to be flashed over USB.
+Use *Settings > Backup sett.* before updating: the settings come back from the SD card after flashing.
+
 ---
 
 ## What goes where
@@ -13,7 +24,7 @@ The screenshots here (see [Screenshots](#screenshots)).
 | Place | What | How it gets there |
 |---|---|---|
 | Firmware (app partition) | Every app and library in `freeze/`, frozen (read-only, fast, less RAM) | `./build_firmware.sh` |
-| `/flash` (internal, 1 MB) | `boot.py`, `main.py`, the launcher `main_cyberdeck.py`, `settings.py`, the fonts in `res/font/`, and the files the apps create | packed from `filesInFlash/` by `./build_firmware.sh` |
+| `/flash` (internal, 700 KB) | `boot.py`, `main.py`, the launcher `main_cyberdeck.py`, `settings.py`, the fonts in `res/font/`, and the files the apps create | packed from `filesInFlash/` by `./build_firmware.sh` |
 | `/sd` (micro SD card) | Your data: maps, encyclopedia, notes, contacts, IR remotes, calendar | copy manually |
 
 An SD card is optional for most apps. It is **required** for the GPS map and the Encyclopedia.
@@ -319,7 +330,8 @@ Turns the screen white at full brightness.
 | Storage | Space used / total on `/flash` |
 | OTA Update | Starts an access point with an upload page. Open the address shown on screen from a phone or PC, then upload a `.py`, `.mpy` or `.json` file to `/flash`. A file uploaded there replaces the frozen version of that module, so you can fix an app without rebuilding the firmware. |
 | Restore previous | Undo the last OTA upload |
-| Version | The Cyberdeck version (1.0) |
+| Backup sett. | Saves the settings (not notes or other files) to the SD card (`/sd/cyberdeck/settings.json`). At boot, if the settings in `/flash` are still the defaults (as after flashing the firmware), the backup is used instead. Settings you already set up are never replaced. |
+| Version | The Cyberdeck version (1.1) |
 
 ## Typing accents
 In text entry fields that allow accents (Contacts, Text Editor), `'` `^` `~` `"` wait for the next letter:
@@ -336,19 +348,21 @@ A key that takes no accent is typed after the accent mark: `'k` gives `'k`. Whil
 cursor shows it (`'_`). File names, passwords, addresses and searches don't use accents.
 
 ## Guest firmware
-Any other Cardputer firmware `.bin` (another OS, a game) can live next to Cyberdeck in the guest slot (4 MB):
+Any other Cardputer firmware `.bin` (another OS, a game) can live next to Cyberdeck in the guest slot (3.8 MB). A 448 KB `spiffs` partition next to it holds the guest's own files (Arduino firmwares such as Meshtastic keep their settings there). Changing the partition table means flashing the Cyberdeck `.bin` over USB at 0x0 once. That also rewrites `/flash` (settings, notes kept in flash: copy them to the SD card first), and the guest has to be installed again.
 1. *Install firmware* opens the File Manager. Pick the `.bin` and it is checked and installed.
 2. Its name then appears in the main menu. Choose it to start it.
-3. Any reset or power cycle goes back to Cyberdeck.
+3. It keeps running when it restarts itself. Switching the Cardputer off and on (or the reset button) goes back to Cyberdeck.
+
+`cyberdeck-m5launcher.bin` (for M5Launcher) has no guest slot, so its main menu has no *Install firmware* entry.
 
 ---
 
 ## Building the firmware (PC)
 ```bash
-./build_firmware.sh            # build cyberdeck.bin
-./build_firmware.sh flash      # build and flash over USB
+./build_firmware.sh            # build cyberdeck.bin and cyberdeck-m5launcher.bin
+./build_firmware.sh flash      # build both and flash cyberdeck.bin over USB
 ./build_firmware.sh setup      # run UIFlow's one-time setup again
-./build_firmware.sh clean      # delete the build folder (full rebuild next time)
+./build_firmware.sh clean      # delete both build folders (full rebuild next time)
 ./build_firmware.sh info       # only show what gets installed and what is changed in UIFlow
 ```
 Each time it starts, the script shows the same information as this section: what it installs and how it changes
@@ -379,9 +393,14 @@ UIFlow version of the time. If a newer UIFlow changed those files, the build sto
 - Everything in `freeze/` is frozen into the firmware, and `filesInFlash/` becomes `/flash`. The script explains its settings at the top.
 - Montserrat fonts are left out (all screens use the DejaVu `.vlw` fonts), which leaves room for more apps.
 - **Partitions (8 MB):**
-  - app 2.8 MB: about 2.2 MB used;
-  - `/flash` 1 MB;
-  - guest slot 4.1 MB.
+  - app 3.0 MB: about 2.4 MB used;
+  - `/flash` 700 KB;
+  - guest slot 3.8 MB, plus 448 KB `spiffs` for the guest's files (`cyberdeck.bin` only).
+- **Two firmwares:** each build makes both, one after the other:
+  - `cyberdeck.bin` has the guest slot and the CyberDeck bootloader. Flash it over USB at 0x0, because M5Launcher does not apply a partition table.
+  - `cyberdeck-m5launcher.bin` has no guest partitions and uses the stock bootloader. Install it with M5Launcher from the SD card.
+
+  Each has its own build folder in UIFlow (`build-cyberdeck` and `build-m5launcher`), so after the first build both only rebuild what changed. `BUILD_BOTH_FIRMWARES=0` builds only `cyberdeck.bin`.
 - **To flash a ready `.bin` by hand:**
   1. Install esptool: `pipx install esptool`, or use the one in ESP-IDF's environment.
   2. Find the Cardputer's port: `ls /dev/ttyACM* /dev/ttyUSB*`, or run `dmesg | tail -n 15` right after plugging it in.
@@ -431,7 +450,7 @@ them off UIFlow builds exactly as stock. The script turns them on through its `R
 - `boards/M5STACK_CardputerADV/mpconfigboard.h`: Ethernet, mDNS and (if chosen) Bluetooth turned off.
 - `boards/M5STACK_CardputerADV/sdkconfig.board`: the partition table name and the Bluetooth setting.
 - `m5stack/partitions_8mb_cyberdeck.csv`: the partition table (app, `/flash`, otadata, guest app slot).
-- `m5stack/bootloader_components/main`: the CyberDeck bootloader from `bootloader/`, which replaces ESP-IDF's. It boots the guest app once, and a reset returns to CyberDeck.
+- `m5stack/bootloader_components/main`: the CyberDeck bootloader from `bootloader/`, which replaces ESP-IDF's. It boots the guest app only after a software reset (CyberDeck starting it, or the guest restarting itself); power on, reset button and USB resets boot CyberDeck, which then clears the guest choice.
 - `m5stack/cyberdeck_frozen_manifest.py`: the list of frozen modules. It has UIFlow's libraries without the startup launcher, cloud sync and unused drivers, plus `freeze/`.
 - `m5stack/fs/user`: UIFlow's default `/flash` files. They are swapped for `filesInFlash/` while the build runs, then put back.
 

@@ -9,10 +9,11 @@
 #    /flash filesystem (boot.py, the main.py stub, images, data files...).
 #
 #  Usage:
-#    ./build_firmware.sh            build the .bin
-#    ./build_firmware.sh flash      build the .bin and flash it over USB
+#    ./build_firmware.sh            build cyberdeck.bin (guest app slot) and
+#                                   cyberdeck-m5launcher.bin (for M5Launcher)
+#    ./build_firmware.sh flash      build both and flash cyberdeck.bin over USB
 #    ./build_firmware.sh setup      force the one-time setup to run again
-#    ./build_firmware.sh clean      wipe the build folder (full rebuild next time)
+#    ./build_firmware.sh clean      wipe both build folders (full rebuild next time)
 #
 #  Any variable below can also be overridden from the command line, e.g.:
 #    SERIAL_PORT_OF_THE_CARDPUTER=/dev/ttyACM1 ./build_firmware.sh flash
@@ -91,7 +92,7 @@ WHAT THIS SCRIPT CHANGES IN UIFLOW ON EVERY BUILD (not in the patch)
  - boards/M5STACK_CardputerADV/sdkconfig.board: partition table name, Bluetooth.
  - m5stack/partitions_8mb_cyberdeck.csv: app + /flash + otadata + guest app slot.
  - m5stack/bootloader_components/main: the CyberDeck bootloader (boots the guest
-   app once, a reset returns to CyberDeck) replaces ESP-IDF's.
+   app after software resets, power off/on returns to CyberDeck) replaces ESP-IDF's.
  - m5stack/cyberdeck_frozen_manifest.py: UIFlow's libraries without the startup
    launcher, cloud sync and unused drivers, plus your freeze/ folder.
  - m5stack/fs/user: UIFlow's default /flash files are swapped for filesInFlash/
@@ -180,7 +181,7 @@ REMOVE_ETHERNET_MDNS_CAN_RF433_IR_ZIGBEE="${REMOVE_ETHERNET_MDNS_CAN_RF433_IR_ZI
 # unless a switch is on). Applied on every build if they are not applied yet.
 UIFLOW_PATCHES_FOLDER="${UIFLOW_PATCHES_FOLDER:-$CYBERDECK_PROJECT_FOLDER/uiflow-patches}"
 
-# CyberDeck bootloader (one-time boot of the guest app, see bootloader/main/bootloader_start.c).
+# CyberDeck bootloader (boots the guest app after software resets, see bootloader/main/bootloader_start.c).
 # Used when GUEST_APP_PARTITION=1; otherwise UIFlow's stock bootloader is built.
 CYBERDECK_BOOTLOADER_FOLDER="${CYBERDECK_BOOTLOADER_FOLDER:-$CYBERDECK_PROJECT_FOLDER/bootloader}"
 
@@ -191,22 +192,40 @@ CYBERDECK_BOOTLOADER_FOLDER="${CYBERDECK_BOOTLOADER_FOLDER:-$CYBERDECK_PROJECT_F
 SMALL_PARTITION_TABLE_FOR_M5LAUNCHER="${SMALL_PARTITION_TABLE_FOR_M5LAUNCHER:-1}"
 # Sizes for the small table, multiples of 0x1000 (4 KB). The build fails if the
 # firmware does not fit in the app partition; raise it when you freeze more apps.
-# 0x2CE000 = 2872 KB: ~550 KB free with the trimmed build (2.32 MB), and with the 1 MB
-# /flash + otadata after it, the guest app partition starts on a 64 KB boundary with no gap.
-APP_PARTITION_SIZE="${APP_PARTITION_SIZE:-0x2CE000}"                 # 2.80 MB
-FLASH_FILESYSTEM_PARTITION_SIZE="${FLASH_FILESYSTEM_PARTITION_SIZE:-0x100000}"  # 1 MB = /flash
-# 1 = add a second app partition (ota_0) that gets all the flash left after /flash, for
+# 0x2FF000 = 3068 KB app (about 600 KB free with the 2.4 MB firmware) + 0xAF000 = 700 KB /flash:
+# with otadata after them the guest app partition starts on a 64 KB boundary (0x3C0000) with no
+# gap. Moving space between the app and the guest slot only works in 64 KB steps.
+APP_PARTITION_SIZE="${APP_PARTITION_SIZE:-0x2FF000}"                 # 3.0 MB
+FLASH_FILESYSTEM_PARTITION_SIZE="${FLASH_FILESYSTEM_PARTITION_SIZE:-0xAF000}"   # 700 KB = /flash
+# 1 = add a second app partition (ota_0) that gets the flash left after /flash, for
 #     other firmwares (Game Station, Studio, Launcher apps...) started from CyberDeck, plus the
 #     8 KB otadata partition that says which app partition boots. CyberDeck stays in "factory".
 #     Flash the .bin over USB at 0x0: a Launcher install does not apply the partition table.
 # 0 = no second app partition (the space after /flash stays unused).
 GUEST_APP_PARTITION="${GUEST_APP_PARTITION:-1}"
+# Size of the "spiffs" data partition at the end of the flash, taken from the guest area, for
+# the guest firmware's files. Arduino firmwares mount LittleFS/SPIFFS on the partition labeled
+# "spiffs" (Meshtastic keeps its settings and node list there and cannot save them without it).
+# 0x70000 = 448 KB (M5 Launcher's default spiffs size on 8 MB boards; Meshtastic needs about
+# 150-250 KB), which leaves 3.8 MB for ota_0. 0 = no data partition: ota_0 gets the whole guest
+# area. Multiple of 0x1000.
+GUEST_DATA_PARTITION_SIZE="${GUEST_DATA_PARTITION_SIZE:-0x70000}"
 # -----------------------------------------------------------------------------
 
 UIFLOW_M5STACK_PORT_FOLDER="$UIFLOW_MICROPYTHON_REPOSITORY_FOLDER/m5stack"
 UIFLOW_BOARD_FOLDER="$UIFLOW_M5STACK_PORT_FOLDER/boards/$UIFLOW_BOARD_NAME"
 UIFLOW_BOARD_USER_FILESYSTEM_FOLDER="$UIFLOW_BOARD_FOLDER/files/user"
-UIFLOW_BUILD_OUTPUT_FOLDER="$UIFLOW_M5STACK_PORT_FOLDER/build-$UIFLOW_BOARD_NAME"
+# Each firmware has its own build folder, so switching between them only rebuilds what changed:
+#   build-cyberdeck    cyberdeck.bin (guest app slot, CyberDeck bootloader)
+#   build-m5launcher   cyberdeck-m5launcher.bin (no guest app slot, stock bootloader)
+# Keep the names short: MicroPython puts the build folder's path about 480 times in one command
+# line (its list of sources and include folders), and Linux allows at most 128 KB for it.
+# With UIFlow's own build-<board> name it is already just over that limit.
+UIFLOW_BUILD_FOLDER_NAME="build-cyberdeck"
+if [[ "$SMALL_PARTITION_TABLE_FOR_M5LAUNCHER" == "1" && "$GUEST_APP_PARTITION" != "1" ]]; then
+  UIFLOW_BUILD_FOLDER_NAME="build-m5launcher"
+fi
+UIFLOW_BUILD_OUTPUT_FOLDER="$UIFLOW_M5STACK_PORT_FOLDER/$UIFLOW_BUILD_FOLDER_NAME"
 GENERATED_FROZEN_MODULES_MANIFEST_FILE="$UIFLOW_M5STACK_PORT_FOLDER/cyberdeck_frozen_manifest.py"
 ONE_TIME_SETUP_DONE_MARKER_FILE="$UIFLOW_M5STACK_PORT_FOLDER/.cyberdeck_one_time_setup_done"
 
@@ -220,6 +239,33 @@ fi
 
 fail() { echo "ERROR: $*" >&2; exit 1; }
 step() { echo; echo "==> $*"; }
+
+# ----------------------------- two firmwares ---------------------------------
+# "build" and "flash" make two .bin files, one after the other, each in its own build folder:
+#  - FINISHED_FIRMWARE_BIN_OUTPUT_FILE (cyberdeck.bin): with the guest app slot (otadata,
+#    ota_0, spiffs) and the CyberDeck bootloader. Flash it over USB at 0x0.
+#  - M5LAUNCHER_FIRMWARE_BIN_OUTPUT_FILE (cyberdeck-m5launcher.bin): no guest partitions,
+#    stock bootloader, for installing with M5Launcher. CyberDeck sees there is no ota_0 and
+#    hides "Install firmware".
+# Each has its own build folder (build-cyberdeck and build-m5launcher), so after the
+# first time both only rebuild what changed. The M5Launcher one is built first, so "flash"
+# writes cyberdeck.bin at the end. BUILD_BOTH_FIRMWARES=0 (or GUEST_APP_PARTITION=0) builds one.
+M5LAUNCHER_FIRMWARE_BIN_OUTPUT_FILE="${M5LAUNCHER_FIRMWARE_BIN_OUTPUT_FILE:-${FINISHED_FIRMWARE_BIN_OUTPUT_FILE%.bin}-m5launcher.bin}"
+BUILD_BOTH_FIRMWARES="${BUILD_BOTH_FIRMWARES:-1}"
+if [[ "$BUILD_BOTH_FIRMWARES" == "1" && "$SMALL_PARTITION_TABLE_FOR_M5LAUNCHER" == "1" && \
+      "$GUEST_APP_PARTITION" == "1" && ( "$REQUESTED_ACTION" == "build" || "$REQUESTED_ACTION" == "flash" ) ]]; then
+  THIS_SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+  step "Firmware 1 of 2: for M5Launcher, no guest app slot -> $M5LAUNCHER_FIRMWARE_BIN_OUTPUT_FILE"
+  BUILD_BOTH_FIRMWARES=0 SHOW_BUILD_INFO=0 GUEST_APP_PARTITION=0 \
+    FINISHED_FIRMWARE_BIN_OUTPUT_FILE="$M5LAUNCHER_FIRMWARE_BIN_OUTPUT_FILE" bash "$THIS_SCRIPT" build
+  step "Firmware 2 of 2: with the guest app slot -> $FINISHED_FIRMWARE_BIN_OUTPUT_FILE"
+  BUILD_BOTH_FIRMWARES=0 SHOW_BUILD_INFO=0 GUEST_APP_PARTITION=1 \
+    FINISHED_FIRMWARE_BIN_OUTPUT_FILE="$FINISHED_FIRMWARE_BIN_OUTPUT_FILE" bash "$THIS_SCRIPT" "$REQUESTED_ACTION"
+  step "Both firmwares ready"
+  echo "   $FINISHED_FIRMWARE_BIN_OUTPUT_FILE  (guest app slot; flash over USB at 0x0)"
+  echo "   $M5LAUNCHER_FIRMWARE_BIN_OUTPUT_FILE  (no guest app slot; install with M5Launcher)"
+  exit 0
+fi
 
 # ----------------------------- first run: install what is missing ----------
 # See "FIRST RUN" at the top for what this installs and where.
@@ -327,8 +373,8 @@ cd "$UIFLOW_M5STACK_PORT_FOLDER"
 
 # ----------------------------- extra actions ---------------------------------
 if [[ "$REQUESTED_ACTION" == "clean" ]]; then
-  step "Removing $UIFLOW_BUILD_OUTPUT_FOLDER"
-  rm -rf "$UIFLOW_BUILD_OUTPUT_FOLDER"
+  step "Removing the build folders of both firmwares"
+  rm -rf "$UIFLOW_M5STACK_PORT_FOLDER/build-cyberdeck" "$UIFLOW_M5STACK_PORT_FOLDER/build-m5launcher"
   exit 0
 fi
 if [[ "$REQUESTED_ACTION" == "setup" ]]; then
@@ -447,12 +493,14 @@ if [[ "$SMALL_PARTITION_TABLE_FOR_M5LAUNCHER" == "1" ]]; then
     OTADATA_PARTITION_END=$(( OTADATA_PARTITION_OFFSET + 0x2000 ))
     # app partitions must start on a 64 KB boundary
     GUEST_APP_PARTITION_OFFSET=$(( (OTADATA_PARTITION_END + 0xFFFF) & ~0xFFFF ))
-    GUEST_APP_PARTITION_SIZE=$(( 0x800000 - GUEST_APP_PARTITION_OFFSET ))
+    (( GUEST_DATA_PARTITION_SIZE % 0x1000 == 0 )) || fail "GUEST_DATA_PARTITION_SIZE must be a multiple of 0x1000"
+    GUEST_APP_PARTITION_SIZE=$(( 0x800000 - GUEST_APP_PARTITION_OFFSET - GUEST_DATA_PARTITION_SIZE ))
+    GUEST_DATA_PARTITION_OFFSET=$(( GUEST_APP_PARTITION_OFFSET + GUEST_APP_PARTITION_SIZE ))
     (( GUEST_APP_PARTITION_SIZE >= 0x100000 )) || fail "less than 1 MB left for the guest app partition"
     (( GUEST_APP_PARTITION_OFFSET == OTADATA_PARTITION_END )) || \
       echo "NOTE: $(( (GUEST_APP_PARTITION_OFFSET - OTADATA_PARTITION_END) / 1024 )) KB unused before the guest app partition (64 KB alignment)."
   fi
-  step "Small partition table: app $APP_PARTITION_SIZE + /flash $FLASH_FILESYSTEM_PARTITION_SIZE$([[ $GUEST_APP_PARTITION == 1 ]] && printf ' + guest app 0x%x' $GUEST_APP_PARTITION_SIZE)"
+  step "Small partition table: app $APP_PARTITION_SIZE + /flash $FLASH_FILESYSTEM_PARTITION_SIZE$([[ $GUEST_APP_PARTITION == 1 ]] && printf ' + guest app 0x%x + guest data 0x%x' $GUEST_APP_PARTITION_SIZE $GUEST_DATA_PARTITION_SIZE)"
   {
     echo "# Generated by build_firmware.sh - do not edit, it is rewritten on every build."
     echo "# Name,   Type, SubType, Offset,  Size, Flags"
@@ -463,6 +511,9 @@ if [[ "$SMALL_PARTITION_TABLE_FOR_M5LAUNCHER" == "1" ]]; then
     if [[ "$GUEST_APP_PARTITION" == "1" ]]; then
       printf "otadata,  data, ota,     0x%x, 0x2000,\n" "$OTADATA_PARTITION_OFFSET"
       printf "ota_0,    app,  ota_0,   0x%x, 0x%x,\n" "$GUEST_APP_PARTITION_OFFSET" "$GUEST_APP_PARTITION_SIZE"
+      if (( GUEST_DATA_PARTITION_SIZE > 0 )); then
+        printf "spiffs,   data, spiffs,  0x%x, 0x%x,\n" "$GUEST_DATA_PARTITION_OFFSET" "$GUEST_DATA_PARTITION_SIZE"
+      fi
     fi
   } > "$UIFLOW_M5STACK_PORT_FOLDER/$PARTITION_TABLE_CSV_NAME"
   cat "$UIFLOW_M5STACK_PORT_FOLDER/$PARTITION_TABLE_CSV_NAME"
@@ -491,25 +542,34 @@ fi
 # ----------------------------- bootloader ------------------------------------
 # A component named "main" in m5stack/bootloader_components replaces ESP-IDF's bootloader
 # main. The bootloader is a separate CMake project that only looks for components when it
-# is configured, so its build folders are deleted whenever this changes.
+# is configured, so a build folder's bootloader is rebuilt from scratch when the bootloader
+# it needs changes. Each build folder remembers which one it was built with (stamp file),
+# so switching between the two firmwares does not rebuild it.
 UIFLOW_BOOTLOADER_MAIN_FOLDER="$UIFLOW_M5STACK_PORT_FOLDER/bootloader_components/main"
+BOOTLOADER_STAMP_FILE="$UIFLOW_BUILD_OUTPUT_FOLDER/.cyberdeck_bootloader"
 reset_bootloader_build() {
   rm -rf "$UIFLOW_BUILD_OUTPUT_FOLDER/bootloader" "$UIFLOW_BUILD_OUTPUT_FOLDER/bootloader-prefix"
 }
 if [[ "$SMALL_PARTITION_TABLE_FOR_M5LAUNCHER" == "1" && "$GUEST_APP_PARTITION" == "1" ]]; then
   [[ -f "$CYBERDECK_BOOTLOADER_FOLDER/main/bootloader_start.c" ]] || fail "CyberDeck bootloader not found in $CYBERDECK_BOOTLOADER_FOLDER/main"
+  BOOTLOADER_WANTED="cyberdeck $(cd "$CYBERDECK_BOOTLOADER_FOLDER/main" && find . -type f | sort | xargs md5sum | md5sum | cut -c1-32)"
+  BOOTLOADER_DESCRIPTION="CyberDeck bootloader (guest apps run until power off/on)"
   if ! diff -rq "$CYBERDECK_BOOTLOADER_FOLDER/main" "$UIFLOW_BOOTLOADER_MAIN_FOLDER" >/dev/null 2>&1; then
-    step "Installing the CyberDeck bootloader (guest apps boot once, reset returns to CyberDeck)"
     rm -rf "$UIFLOW_BOOTLOADER_MAIN_FOLDER"
-    cp -r "$CYBERDECK_BOOTLOADER_FOLDER/main" "$UIFLOW_BOOTLOADER_MAIN_FOLDER"
-    reset_bootloader_build
-  else
-    echo "CyberDeck bootloader already installed."
+    cp -rp "$CYBERDECK_BOOTLOADER_FOLDER/main" "$UIFLOW_BOOTLOADER_MAIN_FOLDER"   # -p: same file times, no recompile
   fi
-elif [[ -d "$UIFLOW_BOOTLOADER_MAIN_FOLDER" ]]; then
-  step "Removing the CyberDeck bootloader (no guest app partition): back to the stock bootloader"
+else
+  BOOTLOADER_WANTED="stock"
+  BOOTLOADER_DESCRIPTION="stock bootloader (no guest app partition)"
   rm -rf "$UIFLOW_BOOTLOADER_MAIN_FOLDER"
+fi
+if [[ "$(cat "$BOOTLOADER_STAMP_FILE" 2>/dev/null)" != "$BOOTLOADER_WANTED" ]]; then
+  step "Bootloader: $BOOTLOADER_DESCRIPTION, built again for $UIFLOW_BUILD_FOLDER_NAME"
   reset_bootloader_build
+  mkdir -p "$UIFLOW_BUILD_OUTPUT_FOLDER"
+  echo "$BOOTLOADER_WANTED" > "$BOOTLOADER_STAMP_FILE"
+else
+  echo "Bootloader: $BOOTLOADER_DESCRIPTION, unchanged."
 fi
 
 # ----------------------------- /flash filesystem -----------------------------
@@ -584,7 +644,7 @@ rm -f "$UIFLOW_BUILD_OUTPUT_FOLDER/frozen_content.c"
 
 # ----------------------------- build -----------------------------------------
 step "Building firmware for $UIFLOW_BOARD_NAME"
-make BOARD="$UIFLOW_BOARD_NAME" FROZEN_MANIFEST="$GENERATED_FROZEN_MODULES_MANIFEST_FILE" pack_all
+make BOARD="$UIFLOW_BOARD_NAME" BUILD="$UIFLOW_BUILD_FOLDER_NAME" FROZEN_MANIFEST="$GENERATED_FROZEN_MODULES_MANIFEST_FILE" pack_all
 
 NEWEST_PACKED_FIRMWARE_BIN="$(ls -t "$UIFLOW_BUILD_OUTPUT_FOLDER"/uiflow-*.bin | head -1)"
 mkdir -p "$(dirname "$FINISHED_FIRMWARE_BIN_OUTPUT_FILE")"
@@ -609,6 +669,9 @@ if [[ "$SMALL_PARTITION_TABLE_FOR_M5LAUNCHER" == "1" ]]; then
   printf "   flash: %7d KB partition (/flash)\n" $(( FLASH_FILESYSTEM_PARTITION_SIZE / 1024 ))
   if [[ "$GUEST_APP_PARTITION" == "1" ]]; then
     printf "   guest: %7d KB app partition (ota_0) for other firmwares\n" $(( GUEST_APP_PARTITION_SIZE / 1024 ))
+    if (( GUEST_DATA_PARTITION_SIZE > 0 )); then
+      printf "   guest: %7d KB data partition (spiffs) for their files\n" $(( GUEST_DATA_PARTITION_SIZE / 1024 ))
+    fi
   else
     printf "   unused flash after the last partition: %d KB\n" \
       $(( (0x800000 - 0x10000 - APP_PARTITION_SIZE - FLASH_FILESYSTEM_PARTITION_SIZE) / 1024 ))

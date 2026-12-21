@@ -2,6 +2,15 @@
 # The app is started before the OS is loaded, so the OS uses no RAM while the app runs.
 import os
 
+# A guest firmware (ota_0) started by the menu runs until power off/on; the bootloader boots
+# it again on software resets while otadata still names it. Forget it before anything resets.
+try:
+    import lib_GuestApp
+    lib_GuestApp.clear_boot()
+    del lib_GuestApp
+except Exception as e:
+    print('could not clear the guest app boot choice:', e)
+
 MARKER = '/flash/next_app.txt'      # written by setAppToLaunchNextBoot() in main_cyberdeck
 
 try:

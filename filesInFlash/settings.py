@@ -62,6 +62,41 @@ def ensure():
 			pass
 	save(dict(DEFAULTS))
 		
+# ---------- backup on the SD card ----------
+BACKUP_FOLDER = '/sd/cyberdeck'
+BACKUP_PATH = BACKUP_FOLDER + '/settings.json'
+
+def backup():
+    # Settings > Backup: copies the settings to the SD card (raises OSError without a card)
+    try:
+        os.mkdir(BACKUP_FOLDER)
+    except OSError:                    # already there (or no card: open() below says so)
+        pass
+    with open(BACKUP_PATH, 'w') as f:
+        json.dump(load(), f)
+
+def isDefault():
+    # True while the settings in flash were never set up: no file, or the first boot setup
+    # (Offline / Wi-Fi) not done yet, as after flashing the firmware
+    return load()['firstTimeRun'] == 1
+
+def restoreFromSd():
+    # at boot: settings in flash still the default ones and a backup on the SD card -> use the
+    # backup. Settings that were set up are kept. Returns True when the backup was used
+    if not isDefault():
+        return False
+    try:
+        with open(BACKUP_PATH) as f:
+            data = json.load(f)
+    except (OSError, ValueError):      # no card, no backup, or a damaged one
+        return False
+    if not isinstance(data, dict):
+        return False
+    merged = load()
+    merged.update(data)
+    save(merged)
+    return True
+
 def update(**changes):
 	#updates one of more keys
 	data = load()

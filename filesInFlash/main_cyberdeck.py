@@ -66,7 +66,7 @@ options2 = None
 firstTimeRun = True
 
 #clock: the RTC runs in UTC, the screens show local time (UTC + timezone hours)
-VERSION = '1.0'                       # Cyberdeck version, shown in Settings > Version
+VERSION = '1.1'                       # Cyberdeck version, shown in Settings > Version
 MINIMUM_VALID_YEAR = 2024             # before this the clock was never set (it starts at 1970)
 timezone = 0                          # hours from UTC, -12 .. 12 (settings 'timezone')
 timezoneName = ''                     # settings 'timezone' when it is a name (e.g. 'Europe/Lisbon' from appsCalendar)
@@ -323,6 +323,36 @@ def wlanPickConnect(ssid, password):
   wlanApply()
   wlanScanClose()
 
+GUEST_NAME_MAX_CHARS = 16
+
+def hasGuestSlot():
+  # cyberdeck.bin has a guest app partition (ota_0); cyberdeck-m5launcher.bin has none,
+  # so its main menu has no 'Install firmware' / guest app entry
+  try:
+    import esp32
+    return bool(esp32.Partition.find(esp32.Partition.TYPE_APP, label='ota_0'))
+  except Exception:
+    return False
+
+HAS_GUEST_SLOT = hasGuestSlot()   # checked once at boot
+
+def guestSlotHasApp():
+  # an app image starts with 0xE9; Delete (lib_GuestApp.remove) erases it to 0xFF
+  try:
+    import esp32
+    head = bytearray(1)
+    esp32.Partition.find(esp32.Partition.TYPE_APP, label='ota_0')[0].readblocks(0, head)
+    return head[0] == 0xE9
+  except Exception:
+    return False
+GUEST_APP_OPTIONS = ['Open', 'Rename', 'Delete']
+
+def guestAppLabel(name):
+  # the guest app's name as the menu shows it: long names (often the .bin file name) are capped
+  if len(name) <= GUEST_NAME_MAX_CHARS:
+    return name
+  return name[:GUEST_NAME_MAX_CHARS - 2] + '..'
+
 # Describe this function...
 def drawMainMenu():
   global centerpointX, centerpointY, whichMenuIam, height, width, isWlanOn, keyPressedInt, displayBrightness, displayWidth, dateTime, keyPressedString, displayHeight, wlanSSID, wlanPassword, lastConnectionAttempt, lastUpdatedStatusBar, menuIndex, i, inputItem1, widthOfMenuItem, inputItem2, heightOfMenuItem, kb, wlan_sta, wlan_ap, Btn15, menuItemVisible, menuIndex, options, options2, colorAccent, colorBackground, colorBasic, colorText, menuItemVisible, firstTimeRun, previousMenuIndex
@@ -332,13 +362,14 @@ def drawMainMenu():
     firstTimeRun = False
     options = ['Apps', 'Tools', 'Settings']
     options2 = ['PPS' , 'TLS' , 'SET']
-    guestApp = settings.load().get('guestApp', '')   # app installed in the guest slot (File Manager > .bin)
-    if guestApp:
-      options = options + [guestApp]
-      options2 = options2 + ['RN']
-    else:
-          options = options + ['Install firmware']
-          options2 = options2 + ['NST']
+    if HAS_GUEST_SLOT:
+      guestApp = settings.load().get('guestApp', '')   # app installed in the guest slot (File Manager > .bin)
+      if guestApp:
+        options = options + [guestAppLabel(guestApp)]
+        options2 = options2 + ['RN']
+      else:
+        options = options + ['Install firmware']
+        options2 = options2 + ['NST']
     drawMenu(options, options2, True)
   elif whichMenuIam=='menuTools':
     options = [item[0] for item in TOOLS_MENU]
@@ -362,8 +393,8 @@ def drawMainMenu():
     else:
       dateText = 'not set'
       timeText = 'not set'
-    options = ['WLAN', 'WLAN Setup', 'Brightness', 'Auto off', 'Display size', 'Theme', 'Date', 'Time', 'Timezone', 'Storage','OTA Update', 'Restore previous', 'Version']
-    options2 = ['ON' if isWlanOn else 'OFF', wlanSSID or '', str(displayBrightness) + '%', autoOffText(), str(displayWidth)+'x'+str(displayHeight), settings.getTheme(theme), dateText, timeText, timezoneText(), str(flashused)+'/'+str(flashsize) ,'', '', VERSION]
+    options = ['WLAN', 'WLAN Setup', 'Brightness', 'Auto off', 'Display size', 'Theme', 'Date', 'Time', 'Timezone', 'Storage','OTA Update', 'Restore previous', 'Backup sett.', 'Version']
+    options2 = ['ON' if isWlanOn else 'OFF', wlanSSID or '', str(displayBrightness) + '%', autoOffText(), str(displayWidth)+'x'+str(displayHeight), settings.getTheme(theme), dateText, timeText, timezoneText(), str(flashused)+'/'+str(flashsize) ,'', '', 'to SD', VERSION]
     drawMenu(options, options2)
   elif  whichMenuIam == 'initialSetup':
     if previousMenuIndex is None:
@@ -536,15 +567,27 @@ def kb_pressed_event(key):
         whichMenuIam = 'menuTools'
       elif menuIndex==2:
         whichMenuIam = 'menuSettings'
-      elif menuIndex==3:
-        if settings.load().get('guestApp', ''):
-          # guest app: runs once, any reset comes back to CyberDeck
+      elif menuIndex==3 and HAS_GUEST_SLOT:
+        guestApp = settings.load().get('guestApp', '')
+        if guestApp:
+          # guest app: Open / Rename / Delete, like a file in the File Manager
           import lib_GuestApp
-          if lib_UI.confirmBox('Start ' + options[3] + '?', 'Reset brings you back'):
+          choice = lib_UI.menu(guestAppLabel(guestApp), GUEST_APP_OPTIONS)
+          if choice == 0:
+            # runs until power off/on (its own restarts keep it running)
             try:
               lib_GuestApp.boot()             # resets into the app, does not return
             except OSError:                   # slot empty or damaged: drop the menu entry
               settings.update(guestApp='')
+          elif choice == 1:
+            # only the name shown in the menu changes
+            newName = lib_UI.textEntry('Rename', guestApp)
+            if newName and newName.strip():
+              settings.update(guestApp=newName.strip())
+          elif choice == 2:
+            if lib_UI.confirmBox('Delete ' + guestAppLabel(guestApp) + '?', 'App and its saved data'):
+              settings.update(guestApp='')
+              lib_GuestApp.remove()
         else:
           # 'Install firmware': pick a .bin in the File Manager
           setAppToLaunchNextBoot("toolsFileManager")
@@ -590,21 +633,11 @@ def kb_pressed_event(key):
       menuDownKey()
     elif keyPressedInt==96:
       menuIndex = 0
-      settings.updateTheme(theme)
-      settings.update(brightness=displayBrightness,
-                  autoOffMinutes=lib_UI.autoOffMinutes,
-                  theme=theme,
-                  wlanSSID=wlanSSID or '',
-                  wlanPassword=wlanPassword or '')
-      if isTimezoneChanged:
-        settings.update(timezone=timezone)
-        isTimezoneChanged = False
-        if isClockSet():
-          saveClock()                 # the saved local time follows the new timezone
+      saveSettingsMenu()
       whichMenuIam = 'mainMenu'
       drawMainMenu()
     elif keyPressedInt==44 or keyPressedInt==47:
-      # 0 WLAN, 1 WLAN Setup, 2 Brightness, 3 Auto off, 4 Display size, 5 Theme, 6 Date, 7 Time, 8 Timezone, 9 Storage, 10 OTA Update, 11 Restore previous, 12 Version (shown only)
+      # 0 WLAN, 1 WLAN Setup, 2 Brightness, 3 Auto off, 4 Display size, 5 Theme, 6 Date, 7 Time, 8 Timezone, 9 Storage, 10 OTA Update, 11 Restore previous, 12 Backup sett., 13 Version (shown only)
       step = -1 if keyPressedInt==44 else 1
       if menuIndex==0:
         wlanSwitch()
@@ -648,6 +681,19 @@ def kb_pressed_event(key):
         if otaLoad():
           ota.restore()
           otaUnload()
+      elif menuIndex==12:
+        # settings -> /sd/cyberdeck/settings.json (used at boot when the flash ones are the defaults)
+        saveSettingsMenu()            # the values changed in this menu are only saved on Esc
+        try:
+          if not lib_Files.mountSd():
+            raise OSError('no SD card')
+          settings.backup()
+          lib_UI.showMessage('Settings saved to ' + settings.BACKUP_PATH, 'Backup')
+        except OSError as e:
+          lib_UI.showMessage('Could not save: ' + str(e), 'Backup')
+        M5.Display.fillScreen(colorBackground)
+        lastUpdatedStatusBar = -10000   # status bar drawn again on next loop
+        drawMainMenu()
   elif whichMenuIam=='otaUpdate':
     if keyPressedInt==96 and ota:
       ota.stop()
@@ -656,6 +702,21 @@ def kb_pressed_event(key):
     pass
 
 AUTO_OFF_MAX = 60
+
+def saveSettingsMenu():
+  # saves what the Settings menu changes in memory (on Esc, and before a backup)
+  global isTimezoneChanged
+  settings.updateTheme(theme)
+  settings.update(brightness=displayBrightness,
+              autoOffMinutes=lib_UI.autoOffMinutes,
+              theme=theme,
+              wlanSSID=wlanSSID or '',
+              wlanPassword=wlanPassword or '')
+  if isTimezoneChanged:
+    settings.update(timezone=timezone)
+    isTimezoneChanged = False
+    if isClockSet():
+      saveClock()                 # the saved local time follows the new timezone
 
 def autoOffText():
   return 'OFF' if lib_UI.autoOffMinutes <= 0 else str(lib_UI.autoOffMinutes) + ' min'
@@ -670,6 +731,25 @@ def otaBackToMenu():
   lastUpdatedStatusBar = -6000          # forces a status bar redraw on next loop
   drawMainMenu()
 
+def wakeKeyboardColumns(keyboard):
+  # Cardputer ADV: after power-on the keyboard chip (TCA8418) leaves columns C4-C7 undriven until
+  # its first scan, so their keys (1, q, ; . Enter, space...) do nothing until a key on C0-C3
+  # (` a Tab...) is pressed. Driving those columns low for a moment as plain outputs, then
+  # putting them back in keypad mode, gives them their idle state at once.
+  i2c = getattr(getattr(keyboard, '_keyboard', None), '_i2c', None)
+  if i2c is None:
+    return                                   # Cardputer (matrix keyboard): nothing to do
+  try:
+    # GPIO_DAT_OUT2 = 0, GPIO_DIR2 = C4-C7 out, KP_GPIO2 = C0-C3 only
+    for reg, val in ((0x18, 0x00), (0x24, 0xF0), (0x1E, 0x0F)):
+      i2c.writeto_mem(0x34, reg, bytes([val]))
+    time.sleep_ms(20)
+    # KP_GPIO2 = all columns, GPIO_DIR2 = inputs, clear the interrupt flags
+    for reg, val in ((0x1E, 0xFF), (0x24, 0x00), (0x02, 0x1F)):
+      i2c.writeto_mem(0x34, reg, bytes([val]))
+  except OSError as e:
+    print('could not wake the keyboard columns:', e)
+
 def setup():
   global kb, whichMenuIam, displayBrightness, menuIndex, lastConnectionAttempt, lastUpdatedStatusBar, displayHeight, displayWidth, theme, wlan_ap, wlan_sta, isWlanOn, wlanSSID, wlanPassword, firstTimeRun
   global timezone, timezoneName
@@ -680,9 +760,14 @@ def setup():
     print('SD card not mounted')             # the OS keeps working without the SD card
   time.timezone('GMT0')
 
-  #settings file
+  #settings file: never set up (e.g. after flashing) -> the backup on the SD card, if there is one
+  if settings.restoreFromSd():
+    print('settings restored from', settings.BACKUP_PATH)
   settings.ensure()
   cfg = settings.load()
+  # the firmware named in the settings (from a backup, or before a reflash) must still be in the slot
+  if cfg['guestApp'] and not (HAS_GUEST_SLOT and guestSlotHasApp()):
+    cfg = settings.update(guestApp='')
   displayBrightness = cfg['brightness']
   theme = cfg['theme']
   wlanSSID = cfg['wlanSSID']
@@ -701,6 +786,7 @@ def setup():
       print('could not set clock from settings', e)
 
   kb = MatrixKeyboard()
+  wakeKeyboardColumns(kb)
   lib_UI.kb = kb                             # lib_UI.confirmBox (guest app) reads keys with lib_UI.getKey
   lib_UI.startAutoOff(kb)                    # power off after the 'Auto off' minutes without a key (all apps)
   lastUpdatedStatusBar = -6000

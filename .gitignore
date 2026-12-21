@@ -9,6 +9,7 @@ __pycache__/
 *.pyc
 # firmware made by build_firmware.sh
 cyberdeck.bin
+cyberdeck-m5launcher.bin
 # font source files
 fonts/
 # local files that are not part of the project
